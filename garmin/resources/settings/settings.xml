@@ -1,0 +1,32 @@
+<settings>
+    <setting propertyKey="@Properties.leftField" title="@Strings.LeftTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.Opt0</listEntry>
+            <listEntry value="1">@Strings.Opt1</listEntry>
+            <listEntry value="2">@Strings.Opt2</listEntry>
+            <listEntry value="3">@Strings.Opt3</listEntry>
+            <listEntry value="4">@Strings.Opt4</listEntry>
+            <listEntry value="5">@Strings.Opt5</listEntry>
+            <listEntry value="6">@Strings.Opt6</listEntry>
+            <listEntry value="7">@Strings.Opt7</listEntry>
+            <listEntry value="8">@Strings.Opt8</listEntry>
+            <listEntry value="9">@Strings.Opt9</listEntry>
+            <listEntry value="10">@Strings.Opt10</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.rightField" title="@Strings.RightTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.Opt0</listEntry>
+            <listEntry value="1">@Strings.Opt1</listEntry>
+            <listEntry value="2">@Strings.Opt2</listEntry>
+            <listEntry value="3">@Strings.Opt3</listEntry>
+            <listEntry value="4">@Strings.Opt4</listEntry>
+            <listEntry value="5">@Strings.Opt5</listEntry>
+            <listEntry value="6">@Strings.Opt6</listEntry>
+            <listEntry value="7">@Strings.Opt7</listEntry>
+            <listEntry value="8">@Strings.Opt8</listEntry>
+            <listEntry value="9">@Strings.Opt9</listEntry>
+            <listEntry value="10">@Strings.Opt10</listEntry>
+        </settingConfig>
+    </setting>
+</settings>

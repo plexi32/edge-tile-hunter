@@ -1,3 +1,16 @@
 <strings>
     <string id="AppName">Tile Hunter</string>
+    <string id="LeftTitle">Feld oben links</string>
+    <string id="RightTitle">Feld oben rechts</string>
+    <string id="Opt0">Aus</string>
+    <string id="Opt1">Geschwindigkeit</string>
+    <string id="Opt2">Ø Geschwindigkeit</string>
+    <string id="Opt3">Distanz</string>
+    <string id="Opt4">Fahrzeit</string>
+    <string id="Opt5">Uhrzeit</string>
+    <string id="Opt6">Höhe</string>
+    <string id="Opt7">Anstieg</string>
+    <string id="Opt8">Puls</string>
+    <string id="Opt9">Leistung</string>
+    <string id="Opt10">Trittfrequenz</string>
 </strings>

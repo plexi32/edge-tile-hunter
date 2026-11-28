@@ -14,6 +14,13 @@ class SquadApp extends Application.AppBase {
         return [ _view ];
     }
 
+    function onSettingsChanged() {
+        if (_view != null) {
+            _view.loadSettings();
+        }
+        WatchUi.requestUpdate();
+    }
+
     function onStop(state) {
         if (_view != null) {
             _view.save();

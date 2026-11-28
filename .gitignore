@@ -24,3 +24,4 @@ testdata/*
 __pycache__/
 .vscode/
 /out/
+*-settings.json

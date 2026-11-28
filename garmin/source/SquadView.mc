@@ -1,4 +1,5 @@
 import Toybox.Activity;
+import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
@@ -32,15 +33,37 @@ class SquadView extends WatchUi.DataField {
     var _timerState = null;
     var _distOpen = null;             // m bis zur naechsten unbesuchten Nachbarkachel
     var _s = 30;                      // Pixel pro Kachel auf diesem Geraet
+    var _fieldL = 1;                  // Auswahl Feld oben links/rechts (siehe settings.xml)
+    var _fieldR = 3;
+    var _valL = null;                 // fertiger Anzeigetext
+    var _valR = null;
 
     function initialize() {
         DataField.initialize();
         _store = new TileStore();
         var sw = System.getDeviceSettings().screenWidth;
         _s = (sw * TILE_PX_REF + SCREEN_REF / 2) / SCREEN_REF;
+        loadSettings();
+    }
+
+    function loadSettings() {
+        _fieldL = readProp("leftField", 1);
+        _fieldR = readProp("rightField", 3);
+    }
+
+    hidden function readProp(id, def) {
+        var v = null;
+        try {
+            v = Application.Properties.getValue(id);
+        } catch (e) {
+            v = null;
+        }
+        return (v instanceof Number) ? v : def;
     }
 
     function compute(info) {
+        _valL = fieldText(_fieldL, info);
+        _valR = fieldText(_fieldR, info);
         _gpsAcc = info.currentLocationAccuracy;
         _hasLoc = (info.currentLocation != null);
         if (!_hasLoc) {
@@ -125,6 +148,48 @@ class SquadView extends WatchUi.DataField {
         return best;
     }
 
+    // Anzeigetext fuer ein Eckfeld; null = Feld aus
+    hidden function fieldText(f, info) {
+        if (f == 0) {
+            return null;
+        }
+        var ds = System.getDeviceSettings();
+        var metric = ds.distanceUnits == System.UNIT_METRIC;
+        var v = null;
+        if (f == 1 || f == 2) {
+            v = (f == 1) ? info.currentSpeed : info.averageSpeed;
+            if (v == null) { return "--"; }
+            return (metric ? v * 3.6 : v * 2.23694).format("%.1f") + (metric ? " km/h" : " mph");
+        } else if (f == 3) {
+            v = info.elapsedDistance;
+            if (v == null) { return "--"; }
+            return (metric ? v / 1000.0 : v / 1609.344).format("%.2f") + (metric ? " km" : " mi");
+        } else if (f == 4) {
+            v = info.timerTime;
+            if (v == null) { return "--"; }
+            var t = v / 1000;
+            return (t / 3600).toString() + ":" + (t / 60 % 60).format("%02d") + ":" + (t % 60).format("%02d");
+        } else if (f == 5) {
+            var c = System.getClockTime();
+            return c.hour.format("%02d") + ":" + c.min.format("%02d");
+        } else if (f == 6 || f == 7) {
+            v = (f == 6) ? info.altitude : info.totalAscent;
+            if (v == null) { return "--"; }
+            var m = ds.elevationUnits == System.UNIT_METRIC;
+            return (m ? v : v * 3.28084).toNumber().toString() + (m ? " m" : " ft");
+        } else if (f == 8) {
+            v = info.currentHeartRate;
+            return (v == null) ? "-- bpm" : v.toString() + " bpm";
+        } else if (f == 9) {
+            v = info.currentPower;
+            return (v == null) ? "-- W" : v.toString() + " W";
+        } else if (f == 10) {
+            v = info.currentCadence;
+            return (v == null) ? "-- rpm" : v.toString() + " rpm";
+        }
+        return null;
+    }
+
     function save() {
         _store.save();
     }
@@ -198,17 +263,63 @@ class SquadView extends WatchUi.DataField {
 
         drawMarker(dc, cx.toNumber(), cy.toNumber(), fg);
 
-        // Zaehler oben, mit Hintergrundstreifen fuer Lesbarkeit
+        // Kopfzeile mit vier Feldern: Wert links | neu | Entfernung | Wert rechts.
+        // Schrift wird kleiner, bis alles in eine Zeile passt.
         var counting = _running || _timerState == Activity.TIMER_STATE_ON;
-        var head = "neu: " + _rideNew.toString() + distText();
-        if (!counting) {
-            head = head + "  (Timer aus)";
+        var neu = "neu: " + _rideNew.toString();
+        var dist = distText().substring(2, null);
+        var fonts = [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY];
+        var texts = counting ? [neu] : [neu + " (Timer aus)", neu];
+        var font = fonts[fonts.size() - 1];
+        var ok = false;
+        for (var t = 0; t < texts.size() && !ok; t++) {
+            for (var k = 0; k < fonts.size() && !ok; k++) {
+                var cells = [_valL, texts[t], dist, _valR];
+                if (cellWidth(dc, cells, fonts[k]) <= w) {
+                    font = fonts[k];
+                    neu = texts[t];
+                    ok = true;
+                }
+            }
         }
-        var fh = dc.getFontHeight(Graphics.FONT_MEDIUM);
+        var cells = [_valL, neu, dist, _valR];
+        var widths = new [4];
+        var used = 0;
+        var n = 0;
+        for (var c = 0; c < 4; c++) {
+            widths[c] = (cells[c] == null) ? 0 : dc.getTextWidthInPixels(cells[c], font) + 8;
+            used += widths[c];
+            if (cells[c] != null) { n++; }
+        }
+        // Restplatz gleichmaessig auf die Felder verteilen
+        var extra = (w - used) / n;
+        var fh = dc.getFontHeight(font);
+        var hh = fh + 2;
         dc.setColor(bg, bg);
-        dc.fillRectangle(0, 0, w, fh + 2);
+        dc.fillRectangle(0, 0, w, hh);
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(w / 2, 1, Graphics.FONT_MEDIUM, head, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawRectangle(0, 0, w, hh + 1);
+        var x = 0;
+        for (var c = 0; c < 4; c++) {
+            if (cells[c] == null) { continue; }
+            var cw = widths[c] + extra;
+            if (x > 0) {
+                dc.drawLine(x, 0, x, hh);
+            }
+            dc.drawText(x + cw / 2, 1, font, cells[c], Graphics.TEXT_JUSTIFY_CENTER);
+            x += cw;
+        }
+    }
+
+    // Benoetigte Breite der Kopfzeile in dieser Schrift
+    hidden function cellWidth(dc, cells, font) {
+        var sum = 0;
+        for (var c = 0; c < cells.size(); c++) {
+            if (cells[c] != null) {
+                sum += dc.getTextWidthInPixels(cells[c], font) + 8;
+            }
+        }
+        return sum;
     }
 
     hidden function drawMarker(dc, x, y, outline) {

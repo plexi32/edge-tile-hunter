@@ -25,6 +25,11 @@ solchen Dienst verbunden.
   noch nie befahrenen Nachbarkachel (auch diagonal), sonst `-- m`.
 - In einem kleinen Feld erscheint nur `+N  85 m`. Am besten das Feld als **einzelnes,
   bildschirmfüllendes Feld** auf eine eigene Datenseite legen.
+- Die Kopfzeile hat vier gerahmte Felder: links und rechts je ein frei wählbarer Wert: Aus, Geschwindigkeit,
+  Ø Geschwindigkeit, Distanz, Fahrzeit, Uhrzeit, Höhe, Anstieg, Puls, Leistung oder
+  Trittfrequenz (Standard: Geschwindigkeit links, Distanz rechts). Einstellbar in den
+  Einstellungen des Datenfelds auf dem Edge, im Simulator unter
+  *File → Edit Persistent Storage → Edit Application.Properties data*.
 - Neue Kacheln werden sofort auf dem Gerät gespeichert und bleiben auch nach einem Update der App erhalten.
 
 Die „voll umschlossene Fläche“ (dunkelorange) ist die größte zusammenhängende Gruppe von
