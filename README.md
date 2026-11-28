@@ -82,19 +82,58 @@ Kachelgröße, Pfeil und die Schwelle für das kleine Feld skalieren mit der Bil
 Nicht unterstützt: Edge 130/130 Plus und der alte Edge 520 (nur 32 KiB) sowie Geräte mit
 Connect IQ unter 3.2 (Edge 520 Plus, 820, Explore der ersten Generation, 1000).
 
-## 4. Bauen
+## 4. App bauen
 
+„Bauen“ heißt: Aus dem Programmcode und deinen Kacheln entsteht eine Datei mit der Endung
+`.prg`. Diese Datei kopierst du später aufs Edge.
+
+1. Den Ordner `edge-tile-hunter` im Explorer öffnen.
+2. In die Adresszeile `powershell` eintippen und Enter drücken. Es öffnet sich ein
+   Fenster, das schon im richtigen Ordner steht.
+3. Den passenden Befehl einfügen und Enter drücken:
+
+   **Du hast ein Edge 840:**
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File build.ps1
+   ```
+   Ergebnis: `tile-hunter.prg`
+
+   **Du hast ein anderes Edge**, z. B. ein 1040:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File build.ps1 -Device edge1040
+   ```
+   Ergebnis: `tile-hunter-edge1040.prg`
+
+4. Warten, bis `BUILD SUCCESSFUL` und `Fertig` erscheint. Das dauert etwa eine Minute.
+
+Gerätenamen für `-Device`:
+
+| Edge | Name |
+|---|---|
+| 530 / 540 / 550 | `edge530` / `edge540` / `edge550` |
+| 830 / 840 / 850 | `edge830` / `edge840` / `edge850` |
+| 1030 / 1030 Bontrager / 1030 Plus | `edge1030` / `edge1030bontrager` / `edge1030plus` |
+| 1040 / 1050 / 1060 | `edge1040` / `edge1050` / `edge1060` |
+| Explore 2 / Explore 3 / Explore 3 Plus | `edgeexplore2` / `edgeexplore3` / `edgeexplore3plus` |
+| MTB | `edgemtb` |
+
+Für alle Geräte auf einmal (dauert einige Minuten, Dateien landen im Ordner `out`):
 ```powershell
-powershell -ExecutionPolicy Bypass -File build.ps1                    # Edge 840 -> tile-hunter.prg
-powershell -ExecutionPolicy Bypass -File build.ps1 -Device edge1040   # -> tile-hunter-edge1040.prg
-powershell -ExecutionPolicy Bypass -File build.ps1 -All               # alle Geräte -> out
+powershell -ExecutionPolicy Bypass -File build.ps1 -All
 ```
 
-Die Gerätenamen stehen in `garmin/manifest.xml`. Ein Build dauert mit vielen Kacheln gut eine Minute.
+### Optional: vorher am PC ausprobieren
 
-Zum Testen im Simulator (`connectiq` starten, dann
-`monkeydo tile-hunter.prg edge840`) unter *Simulation → Activity Data* eine GPX-Datei
-abspielen, z. B. `testdata/muenchen_test.gpx`, und den Timer starten.
+1. Den Simulator starten: im SDK-Ordner `bin\simulator.exe` doppelklicken.
+2. Die App hineinladen (`monkeydo` liegt ebenfalls im SDK-Ordner `bin`, z. B.
+   `%APPDATA%\Garmin\ConnectIQ\Sdks\<Version>\bin`):
+   ```powershell
+   monkeydo tile-hunter.prg edge840
+   ```
+3. Im Simulator *Simulation → Activity Data* öffnen, eine GPX-Datei laden
+   (z. B. `testdata/muenchen_test.gpx`) und abspielen.
+4. Den Timer starten (*Simulation → Activity Data → Start* bzw. die Start-Taste).
+   Jetzt bewegt sich der Pfeil und neue Kacheln werden grün.
 
 ## 5. Aufs Edge kopieren
 
