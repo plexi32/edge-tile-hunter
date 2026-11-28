@@ -180,7 +180,7 @@ Ab und zu einen neuen Strava-Export einlesen (Schritt 2–5), damit Fahrten mit 
 
 ## Lizenz
 
-Copyright (C) 2026 Tile Hunter contributors
+Copyright (C) 2026 plexi32
 
 GNU General Public License v3.0, siehe [LICENSE](LICENSE). Du darfst den Code nutzen,
 verändern und weitergeben. Wer eine veränderte Version weitergibt, muss deren Quellcode
