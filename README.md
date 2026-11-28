@@ -16,9 +16,9 @@ solchen Dienst verbunden.
 | hellorange | schon befahren (Strava-Export oder frühere Fahrten mit dem Edge) |
 | dunkelorange | befahren und Teil der größten zusammenhängenden „voll umschlossenen“ Fläche |
 | blau | in dieser Fahrt befahren, war schon erledigt |
-| gelbgrün | in dieser Fahrt neu erobert |
+| grün | in dieser Fahrt neu erobert |
 | leer | noch offen |
-| Pfeil | du, in Fahrtrichtung (geglättet) |
+| Pfeil | Position + Fahrtrichtung (geglättet) |
 
 - Eine Kachel zählt erst, wenn die Position mindestens **5 m innerhalb** liegt.
 - Oben steht `neu: N` (neue Kacheln dieser Fahrt) und die Entfernung in Metern zur nächsten
