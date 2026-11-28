@@ -56,21 +56,41 @@ Nach einer Weile kommt eine E-Mail mit einer ZIP-Datei (`export_….zip`). Nicht
 
 ## 3. Kacheln erzeugen
 
+In diesem Schritt liest ein Skript deinen Strava-Export und ermittelt, welche Kacheln du
+schon befahren hast. Das Ergebnis wird später in die App eingebaut.
+
+1. Den Ordner `edge-tile-hunter` im Explorer öffnen.
+2. In die Adresszeile `powershell` eintippen und Enter drücken.
+3. Diesen Befehl einfügen. Den Pfad hinter `strava_to_tiles.py` ersetzt du durch den Ort
+   deiner ZIP-Datei (Tipp: ZIP-Datei mit gedrückter Umschalttaste rechts anklicken →
+   *Als Pfad kopieren*, dann den Beispielpfad samt Anführungszeichen damit ersetzen):
+   ```powershell
+   python converter\strava_to_tiles.py "C:\Users\DEINNAME\Downloads\export_12345.zip" --tiles-csv kacheln.csv
+   ```
+4. Warten. Beim ersten Mal kann das je nach Anzahl der Fahrten einige Minuten dauern.
+   Am Ende steht, wie viele Kacheln gefunden wurden.
+
+Dabei entsteht auch die Datei `kacheln.csv`, eine Liste aller deiner Kacheln. Wenn du
+später nur die App neu bauen willst, geht es damit in Sekunden statt Minuten:
 ```powershell
-python converter\strava_to_tiles.py C:\Pfad\zu\export_12345.zip --tiles-csv kacheln.csv
+python converter\strava_to_tiles.py kacheln.csv
 ```
 
-Optionen:
+### Zusätzliche Einstellungen (optional)
 
-- `--exclude-types "Virtual Ride,Virtual Run"`: virtuelle Fahrten ignorieren
-  (Typen wie in der Spalte *Activity Type* in `activities.csv`).
-- `--bbox 47.2,5.8,55.1,15.1`: nur eine Region übernehmen (minLat,minLon,maxLat,maxLon), spart Speicher.
-- `--max-gap-m 1000`: GPS-Lücken bis zu dieser Länge werden linear aufgefüllt.
-- `--tiles-csv kacheln.csv`: alle Kacheln zusätzlich als Liste speichern. Eine `.csv` kann später
-  wieder als Eingabe dienen; das geht in Sekunden statt Minuten.
+Diese Zusätze hängst du einfach hinten an den Befehl an:
 
-Das Skript schreibt `garmin/resources-tiles/` und `garmin/source/TileIndex.mc`.
-**Diese Dateien enthalten deine Fahrten und sind per `.gitignore` vom Repository ausgeschlossen.**
+| Zusatz | Wofür |
+|---|---|
+| `--exclude-types "Virtual Ride,Virtual Run"` | Zwift- und andere virtuelle Fahrten weglassen |
+| `--bbox 47.2,5.8,55.1,15.1` | Nur Fahrten in einem Gebiet übernehmen (südlichster Breitengrad, westlichster Längengrad, nördlichster, östlichster). Das Beispiel ist ungefähr Deutschland. Spart Speicher auf dem Edge, wenn du sehr viele Kacheln hast. |
+| `--max-gap-m 1000` | Wenn das GPS kurz aussetzt, wird die Lücke bis zu dieser Länge (in Metern) mit einer geraden Linie überbrückt. Standard: 1000 |
+
+### Wichtig: deine Daten bleiben privat
+
+Das Skript legt die Ordner/Dateien `garmin/resources-tiles/` und `garmin/source/TileIndex.mc`
+an. Darin stehen deine Fahrten. Sie werden **nicht** zu GitHub hochgeladen (sie stehen in
+`.gitignore`), genauso wenig wie `kacheln.csv` und die fertigen `.prg`-Dateien.
 
 ## Unterstützte Geräte
 
