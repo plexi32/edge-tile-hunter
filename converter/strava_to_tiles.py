@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""
+Strava-Export -> OSM-Kacheln (Zoom 17) -> Ressourcen fuer das Garmin-Datenfeld.
+
+Aufruf:
+    python strava_to_tiles.py export_12345.zip
+    python strava_to_tiles.py export_ordner/ weitere.gpx --bbox 47.2,5.8,55.1,15.1
+
+Liest GPX, TCX und FIT (auch .gz) und schreibt:
+    ../garmin/resources-tiles/tiles.xml + c_<cx>_<cy>.json   (Bitmaps je 64x64-Kachelblock)
+    ../garmin/source/TileIndex.mc                           (Zuordnung Block -> Ressource)
+"""
+import argparse
+import csv
+import gzip
+import io
+import math
+import os
+import sys
+import zipfile
+import xml.etree.ElementTree as ET
+from collections import defaultdict
+from pathlib import Path
+
+ZOOM = 17
+N = 1 << ZOOM
+CHUNK_SHIFT = 6          # 64x64 Kacheln pro Block (= Zoom-11-Kachel)
+CHUNK_KEY_MULT = 2048    # muss zu TileStore.mc passen
+SUFFIXES = (".gpx", ".tcx", ".fit")
+
+
+# ---------------------------------------------------------------- Kachelmathe
+def tile_xy(lat, lon):
+    lat_r = math.radians(lat)
+    x = (lon + 180.0) / 360.0 * N
+    y = (1.0 - math.asinh(math.tan(lat_r)) / math.pi) / 2.0 * N
+    return x, y
+
+
+def haversine_m(lat1, lon1, lat2, lon2):
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def add_track(points, tiles, max_gap_m, bbox):
+    """Fuegt alle Kacheln eines Tracks hinzu; Luecken bis max_gap_m werden linear aufgefuellt."""
+    prev = None
+    for lat, lon in points:
+        if lat is None or lon is None or abs(lat) > 85 or abs(lon) > 180:
+            prev = None
+            continue
+        if bbox and not (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3]):
+            prev = None
+            continue
+        fx, fy = tile_xy(lat, lon)
+        tiles.add((int(fx), int(fy)))
+        if prev is not None:
+            plat, plon, px, py = prev
+            if haversine_m(plat, plon, lat, lon) <= max_gap_m:
+                steps = int(max(abs(fx - px), abs(fy - py)) * 4)
+                for i in range(1, steps):
+                    t = i / steps
+                    tiles.add((int(px + (fx - px) * t), int(py + (fy - py) * t)))
+        prev = (lat, lon, fx, fy)
+
+
+# ---------------------------------------------------------------- Parser
+def _local(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def parse_gpx(data):
+    root = ET.fromstring(data.lstrip())
+    for el in root.iter():
+        if _local(el.tag) in ("trkpt", "rtept"):
+            yield float(el.get("lat")), float(el.get("lon"))
+
+
+def parse_tcx(data):
+    root = ET.fromstring(data.lstrip())
+    for el in root.iter():
+        if _local(el.tag) == "Position":
+            lat = lon = None
+            for c in el:
+                if _local(c.tag) == "LatitudeDegrees":
+                    lat = float(c.text)
+                elif _local(c.tag) == "LongitudeDegrees":
+                    lon = float(c.text)
+            yield lat, lon
+
+
+def parse_fit(data):
+    try:
+        import fitdecode
+    except ImportError:
+        sys.exit("FIT-Dateien gefunden: bitte zuerst 'python -m pip install fitdecode' ausfuehren.")
+    semi = 180.0 / (1 << 31)
+    with fitdecode.FitReader(io.BytesIO(data), check_crc=fitdecode.CrcCheck.DISABLED,
+                             error_handling=fitdecode.ErrorHandling.IGNORE) as fr:
+        for frame in fr:
+            if frame.frame_type != fitdecode.FIT_FRAME_DATA or frame.name != "record":
+                continue
+            if not (frame.has_field("position_lat") and frame.has_field("position_long")):
+                continue
+            lat, lon = frame.get_value("position_lat"), frame.get_value("position_long")
+            if lat is None or lon is None:
+                continue
+            yield lat * semi, lon * semi
+
+
+def parse_file(name, data):
+    lname = name.lower()
+    if lname.endswith(".gz"):
+        data = gzip.decompress(data)
+        lname = lname[:-3]
+    if lname.endswith(".gpx"):
+        return list(parse_gpx(data))
+    if lname.endswith(".tcx"):
+        return list(parse_tcx(data))
+    if lname.endswith(".fit"):
+        return list(parse_fit(data))
+    return []
+
+
+def is_track(name):
+    n = name.lower()
+    if n.endswith(".gz"):
+        n = n[:-3]
+    return n.endswith(SUFFIXES)
+
+
+# ---------------------------------------------------------------- Eingaben
+def read_excluded(csv_bytes, exclude_types):
+    """Dateinamen von Aktivitaeten mit ausgeschlossenem Typ (aus activities.csv)."""
+    if not exclude_types:
+        return set()
+    out = set()
+    reader = csv.DictReader(io.StringIO(csv_bytes.decode("utf-8-sig", "replace")))
+    for row in reader:
+        typ = (row.get("Activity Type") or row.get("Aktivitätsart") or "").strip().lower()
+        fn = (row.get("Filename") or row.get("Dateiname") or "").strip()
+        if fn and typ in exclude_types:
+            out.add(os.path.basename(fn).lower())
+    return out
+
+
+def iter_inputs(paths, exclude_types):
+    for p in paths:
+        p = Path(p)
+        if p.is_file() and p.suffix.lower() == ".zip":
+            with zipfile.ZipFile(p) as z:
+                names = z.namelist()
+                excl = set()
+                csvs = [n for n in names if n.lower().endswith("activities.csv")]
+                if csvs:
+                    excl = read_excluded(z.read(csvs[0]), exclude_types)
+                for n in names:
+                    if is_track(n) and os.path.basename(n).lower() not in excl:
+                        yield n, (lambda n=n, z=z: z.read(n))
+        elif p.is_dir():
+            excl = set()
+            csvf = next(p.rglob("activities.csv"), None)
+            if csvf:
+                excl = read_excluded(csvf.read_bytes(), exclude_types)
+            for f in sorted(p.rglob("*")):
+                if f.is_file() and is_track(f.name) and f.name.lower() not in excl:
+                    yield str(f), f.read_bytes
+        elif p.is_file() and is_track(p.name):
+            yield str(p), p.read_bytes
+        else:
+            print(f"Uebersprungen (unbekannt): {p}", file=sys.stderr)
+
+
+# ---------------------------------------------------------------- Umschlossene Flaeche
+def compute_core_area(tiles):
+    """Groesste 4-zusammenhaengende Flaeche aus Kacheln, deren 4 Nachbarn (N/O/S/W) alle besucht sind."""
+    inner = {(x, y) for x, y in tiles
+             if (x + 1, y) in tiles and (x - 1, y) in tiles and (x, y + 1) in tiles and (x, y - 1) in tiles}
+    best, seen = set(), set()
+    for start in inner:
+        if start in seen:
+            continue
+        comp, stack = set(), [start]
+        seen.add(start)
+        while stack:
+            x, y = stack.pop()
+            comp.add((x, y))
+            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if n in inner and n not in seen:
+                    seen.add(n)
+                    stack.append(n)
+        if len(comp) > len(best):
+            best = comp
+    return best
+
+
+# ---------------------------------------------------------------- Ausgabe
+def to_int32(v):
+    return v - (1 << 32) if v >= (1 << 31) else v
+
+
+def write_garmin(tiles, yard, garmin_dir):
+    """Pro Block: 128 Woerter besucht-Bitmap, bei Kacheln der umschlossenen Flaeche weitere 128 Woerter dafuer."""
+    chunks = defaultdict(lambda: [0] * 128)
+    for x, y in tiles:
+        idx = (y & 63) * 64 + (x & 63)
+        chunks[(x >> CHUNK_SHIFT, y >> CHUNK_SHIFT)][idx >> 5] |= 1 << (idx & 31)
+    for x, y in yard:
+        words = chunks[(x >> CHUNK_SHIFT, y >> CHUNK_SHIFT)]
+        if len(words) == 128:
+            words.extend([0] * 128)
+        idx = (y & 63) * 64 + (x & 63)
+        words[128 + (idx >> 5)] |= 1 << (idx & 31)
+
+    res_dir = garmin_dir / "resources-tiles"
+    res_dir.mkdir(parents=True, exist_ok=True)
+    for old in res_dir.glob("c_*.json"):
+        old.unlink()
+
+    # Speichersparendes Verzeichnis: sortierte Blockschluessel als JSON-Ressource (tileKeys)
+    # und parallel dazu ein Array der Ressourcen-IDs im Code. Das Geraet sucht binaer.
+    xml = ["<resources>", '    <jsonData id="tileKeys" filename="tileKeys.json"/>']
+    keys, ids = [], []
+    for (cx, cy), words in sorted(chunks.items()):
+        rid = f"c_{cx}_{cy}"
+        (res_dir / f"{rid}.json").write_text(
+            "[" + ",".join(str(to_int32(w)) for w in words) + "]", encoding="ascii")
+        xml.append(f'    <jsonData id="{rid}" filename="{rid}.json"/>')
+        keys.append(cx * CHUNK_KEY_MULT + cy)
+        ids.append(f"Rez.JsonData.{rid}")
+    xml.append("</resources>")
+    (res_dir / "tileKeys.json").write_text("[" + ",".join(map(str, keys)) + "]", encoding="ascii")
+
+    mc = [
+        "// AUTOMATISCH ERZEUGT von converter/strava_to_tiles.py - nicht von Hand aendern.",
+        "import Toybox.Lang;",
+        "",
+        "module TileIndex {",
+        "    // Ressourcen-IDs in derselben Reihenfolge wie tileKeys.json",
+        "    function ids() as Array {",
+        "        return [",
+    ]
+    for i in range(0, len(ids), 4):
+        mc.append("            " + ", ".join(ids[i:i + 4]) + ",")
+    mc += ["        ];", "    }", "}", ""]
+
+    (res_dir / "tiles.xml").write_text("\n".join(xml) + "\n", encoding="utf-8")
+    (garmin_dir / "source" / "TileIndex.mc").write_text("\n".join(mc), encoding="utf-8")
+    return len(chunks)
+
+
+def main():
+    here = Path(__file__).resolve().parent
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("inputs", nargs="+", help="Strava-Export (.zip oder entpackter Ordner) und/oder GPX/TCX/FIT-Dateien")
+    ap.add_argument("--garmin", default=str(here.parent / "garmin"), help="Garmin-Projektordner")
+    ap.add_argument("--bbox", help="Nur Region: minLat,minLon,maxLat,maxLon (spart Speicher auf dem Edge)")
+    ap.add_argument("--max-gap-m", type=float, default=1000.0,
+                    help="GPS-Luecken bis zu dieser Laenge werden aufgefuellt (Standard 1000 m)")
+    ap.add_argument("--exclude-types", default="",
+                    help="Aktivitaetstypen aus activities.csv ignorieren, z.B. 'Virtual Ride,Ski'")
+    ap.add_argument("--tiles-csv", help="Zusaetzlich alle Kacheln als CSV (x,y) speichern")
+    args = ap.parse_args()
+
+    bbox = tuple(float(v) for v in args.bbox.split(",")) if args.bbox else None
+    excl = {t.strip().lower() for t in args.exclude_types.split(",") if t.strip()}
+
+    tiles = set()
+    files = errors = 0
+    # Fruehere Ergebnisse (--tiles-csv) koennen direkt wieder eingelesen werden
+    csv_inputs = [p for p in args.inputs if p.lower().endswith(".csv")]
+    for p in csv_inputs:
+        with open(p, newline="") as f:
+            for row in csv.DictReader(f):
+                x, y = int(row["x"]), int(row["y"])
+                if bbox:
+                    n = N
+                    lon = x / n * 360 - 180
+                    lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
+                    if not (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3]):
+                        continue
+                tiles.add((x, y))
+        print(f"{p}: {len(tiles)} Kacheln uebernommen.")
+    args.inputs = [p for p in args.inputs if p not in csv_inputs]
+    for name, read in iter_inputs(args.inputs, excl):
+        try:
+            pts = parse_file(name, read())
+        except Exception as e:  # kaputte Einzeldatei soll nicht alles abbrechen
+            errors += 1
+            print(f"  Fehler in {name}: {e}", file=sys.stderr)
+            continue
+        if pts:
+            add_track(pts, tiles, args.max_gap_m, bbox)
+        files += 1
+        if files % 100 == 0:
+            print(f"  {files} Aktivitaeten gelesen, {len(tiles)} Kacheln ...")
+
+    print(f"{files} Aktivitaeten gelesen ({errors} Fehler), {len(tiles)} Kacheln besucht.")
+    if args.tiles_csv:
+        with open(args.tiles_csv, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["x", "y"])
+            w.writerows(sorted(tiles))
+    yard = compute_core_area(tiles)
+    print(f"Groesste umschlossene Flaeche: {len(yard)} Kacheln.")
+    n_chunks = write_garmin(tiles, yard, Path(args.garmin))
+    print(f"{n_chunks} Bloecke nach {args.garmin} geschrieben. Jetzt die Garmin-App neu bauen.")
+    if n_chunks > 1500:
+        print("Hinweis: sehr viele Bloecke. Falls das Datenfeld auf dem Edge abstuerzt, mit --bbox einschraenken.")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,25 @@
+# Aus deinem Strava-Export erzeugt - enthaelt deine Fahrten, nie veroeffentlichen
+garmin/resources-tiles/
+garmin/source/TileIndex.mc
+*.csv
+*.zip
+
+# Build-Ergebnisse (enthalten ebenfalls deine Kacheln)
+*.prg
+*.prg.debug.xml
+*.iq
+bin/
+gen/
+internal-mir/
+external-mir/
+
+# Schluessel
+*.der
+*.pem
+
+# Eigene GPX-Dateien (nur die Beispiel-Datei gehoert ins Repo)
+testdata/*
+!testdata/muenchen_test.gpx
+
+__pycache__/
+.vscode/
