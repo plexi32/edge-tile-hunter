@@ -1,4 +1,4 @@
-# Tile Hunter – Kachel-Datenfeld für das Garmin Edge 840
+# Tile Hunter – Kachel-Datenfeld für Garmin Edge
 
 Ein Connect-IQ-Datenfeld, das um deine Position ein Raster aus OSM-Kacheln der Zoomstufe 17
 (ca. 200 × 200 m) zeigt und markiert, welche du schon befahren hast. Grundlage sind deine
@@ -67,20 +67,34 @@ Optionen:
 Das Skript schreibt `garmin/resources-tiles/` und `garmin/source/TileIndex.mc`.
 **Diese Dateien enthalten deine Fahrten und sind per `.gitignore` vom Repository ausgeschlossen.**
 
+## Unterstützte Geräte
+
+Edge 530, 540, 550, 830, 840, 850, 1030 (auch Bontrager und Plus), 1040, 1050, 1060,
+Explore 2, Explore 3 / 3 Plus und MTB. Alle haben 128 KiB Speicher für Datenfelder.
+Kachelgröße, Pfeil und die Schwelle für das kleine Feld skalieren mit der Bildschirmbreite
+(30 px pro Kachel beim Edge 840 mit 246 px Breite).
+
+Nicht unterstützt: Edge 130/130 Plus und der alte Edge 520 (nur 32 KiB) sowie Geräte mit
+Connect IQ unter 3.2 (Edge 520 Plus, 820, Explore der ersten Generation, 1000).
+
 ## 4. Bauen
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File build.ps1
+powershell -ExecutionPolicy Bypass -File build.ps1                    # Edge 840 -> tile-hunter.prg
+powershell -ExecutionPolicy Bypass -File build.ps1 -Device edge1040   # -> tile-hunter-edge1040.prg
+powershell -ExecutionPolicy Bypass -File build.ps1 -All               # alle Geräte -> out
 ```
 
-Ergebnis: `tile-hunter.prg`. Zum Testen im Simulator (`connectiq` starten, dann
+Die Gerätenamen stehen in `garmin/manifest.xml`. Ein Build dauert mit vielen Kacheln gut eine Minute.
+
+Zum Testen im Simulator (`connectiq` starten, dann
 `monkeydo tile-hunter.prg edge840`) unter *Simulation → Activity Data* eine GPX-Datei
 abspielen, z. B. `testdata/muenchen_test.gpx`, und den Timer starten.
 
-## 5. Aufs Edge 840 kopieren
+## 5. Aufs Edge kopieren
 
 1. Edge per USB anschließen.
-2. `tile-hunter.prg` nach `Edge 840\Internal Storage\Garmin\Apps\` kopieren.
+2. Die `.prg` für dein Gerät nach `<Edge>\Internal Storage\Garmin\Apps\` kopieren.
 3. Edge trennen. Aktivitätsprofil → *Datenseiten* → neue Seite mit **1 Feld** → *Connect IQ* → **Tile Hunter**.
 
 Ab und zu einen neuen Strava-Export einlesen (Schritt 2–5), damit Fahrten mit anderen Geräten dazukommen.
@@ -88,16 +102,17 @@ Ab und zu einen neuen Strava-Export einlesen (Schritt 2–5), damit Fahrten mit 
 ## Technik
 
 - Kacheln werden in Blöcken zu 64 × 64 (= Zoom 11) als Bitmaps (128 × 32 Bit) gespeichert,
-  eine JSON-Ressource je Block. Auf dem Gerät werden nur die Blöcke um die aktuelle Position geladen.
-- Mit rund 1.200 Blöcken (ca. 225.000 Kacheln) belegt das Feld etwa 80 von 124,5 kB.
+  mehrere benachbarte Blöcke je JSON-Ressource (ältere Geräte erlauben höchstens 254 Ressourcen).
+  Auf dem Gerät werden nur die Blöcke um die aktuelle Position geladen.
+- Mit rund 1.200 Blöcken (ca. 225.000 Kacheln) belegt das Feld beim Edge 840 etwa 80 von 124,5 kB.
   Bei deutlich mehr hilft `--bbox`.
 - Neue Kacheln liegen im `Application.Storage` des Geräts.
 
 ## Grenzen
 
 - Es wird keine Straßenkarte gezeichnet, nur das Raster. Connect IQ kann nicht auf die Garmin-Karte zeichnen.
-- Bisher nur für das Edge 840 gebaut und getestet. Weitere Geräte lassen sich in `garmin/manifest.xml`
-  ergänzen; Bildschirmgröße und Speicher sind dann zu prüfen.
+- Auf echter Hardware bisher nur mit dem Edge 840 getestet, die anderen Edges im Simulator.
+- Uhren sind nicht eingetragen; viele haben für Datenfelder nur 32 KiB.
 
 ## Lizenz
 

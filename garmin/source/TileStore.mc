@@ -20,50 +20,66 @@ class TileStore {
     const ST_RIDE_NEW = 4;
 
     var _keys;           // sortierte Blockschluessel (aus tileKeys.json)
-    var _ids;            // Ressourcen-IDs, gleiche Reihenfolge wie _keys
+    var _per;            // Bloecke pro Ressource
+    var _ids;            // Ressourcen-IDs: Ressource i enthaelt _keys[i*_per .. i*_per+_per-1]
     var _base = {};      // Blockschluessel -> Array oder null (Cache)
     var _new = {};       // Blockschluessel -> Array oder null (Cache)
     var _dirty = {};     // Blockschluessel -> true
     var _ride = {};      // Blockschluessel -> Array(256)
 
     function initialize() {
-        _keys = WatchUi.loadResource(Rez.JsonData.tileKeys);
+        var meta = WatchUi.loadResource(Rez.JsonData.tileKeys);
+        _keys = meta["k"];
+        _per = meta["p"];
         _ids = TileIndex.ids();
     }
 
-    // Binaersuche nach dem Blockschluessel; Ressourcen-ID oder null
-    hidden function findId(key) {
+    // Binaersuche nach dem Blockschluessel; Index in _keys oder -1
+    hidden function findIndex(key) {
         var lo = 0;
         var hi = _keys.size() - 1;
         while (lo <= hi) {
             var mid = (lo + hi) / 2;
             var k = _keys[mid];
             if (k == key) {
-                return _ids[mid];
+                return mid;
             } else if (k < key) {
                 lo = mid + 1;
             } else {
                 hi = mid - 1;
             }
         }
-        return null;
+        return -1;
     }
 
     function chunkKey(cx, cy) {
         return cx * KEY_MULT + cy;
     }
 
+    // Laedt die Ressource mit dem Block und legt ihn sowie direkt benachbarte Bloecke
+    // derselben Ressource in den Cache (spart erneutes Laden beim Weiterfahren).
     hidden function baseChunk(key) {
         if (_base.hasKey(key)) {
             return _base[key];
         }
-        var arr = null;
-        var rid = findId(key);
-        if (rid != null) {
-            arr = WatchUi.loadResource(rid);
+        var i = findIndex(key);
+        if (i < 0) {
+            _base[key] = null;
+            return null;
         }
-        _base[key] = arr;
-        return arr;
+        var g = i / _per;
+        var group = WatchUi.loadResource(_ids[g]);
+        var cx = key / KEY_MULT;
+        var cy = key % KEY_MULT;
+        var first = g * _per;
+        for (var j = 0; j < group.size(); j++) {
+            var k = _keys[first + j];
+            if (k == key || (!_base.hasKey(k)
+                    && (k / KEY_MULT - cx).abs() <= 1 && (k % KEY_MULT - cy).abs() <= 1)) {
+                _base[k] = group[j];
+            }
+        }
+        return _base[key];
     }
 
     hidden function zeros(n) {

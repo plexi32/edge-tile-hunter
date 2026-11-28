@@ -1,13 +1,41 @@
-# Baut das Datenfeld fuer das Edge 840 -> tile-hunter.prg
-# Aufruf:  powershell -ExecutionPolicy Bypass -File build.ps1
+# Baut das Datenfeld fuer Garmin-Edge-Geraete.
+# Aufruf:
+#   powershell -ExecutionPolicy Bypass -File build.ps1                  # Edge 840 -> tile-hunter.prg
+#   powershell -ExecutionPolicy Bypass -File build.ps1 -Device edge1040 # anderes Geraet -> tile-hunter-edge1040.prg
+#   powershell -ExecutionPolicy Bypass -File build.ps1 -All             # alle Geraete aus manifest.xml -> out\
+param(
+    [string]$Device = "edge840",
+    [switch]$All
+)
 $ErrorActionPreference = "Stop"
 $sdk = Get-ChildItem "$env:APPDATA\Garmin\ConnectIQ\Sdks" -Directory | Sort-Object Name | Select-Object -Last 1
 if (-not $sdk) { throw "Kein Connect IQ SDK gefunden - SDK Manager ausfuehren." }
-$jdk = Get-ChildItem "C:\Program Files\Eclipse Adoptium" -Directory -Filter "jdk-*" | Select-Object -Last 1
+$jdk = Get-ChildItem "C:\Program Files\Eclipse Adoptium" -Directory -Filter "jdk-*" -ErrorAction SilentlyContinue | Select-Object -Last 1
 if ($jdk) { $env:JAVA_HOME = $jdk.FullName; $env:PATH = "$($jdk.FullName)\bin;$env:PATH" }
 $key = "$env:USERPROFILE\.garmin-dev\developer_key.der"
+if (-not (Test-Path $key)) { throw "Entwicklerschluessel fehlt: $key" }
+if (-not (Test-Path "$PSScriptRoot\garmin\source\TileIndex.mc")) {
+    throw "Erst die Kacheln erzeugen: python converter\strava_to_tiles.py <Strava-Export.zip>"
+}
+
+function Build-One([string]$dev, [string]$out) {
+    Write-Host "== $dev"
+    & "$($sdk.FullName)\bin\monkeyc.bat" -d $dev -f monkey.jungle -o $out -y $key
+    if ($LASTEXITCODE -ne 0) { throw "Build fuer $dev fehlgeschlagen" }
+}
+
 Push-Location "$PSScriptRoot\garmin"
 try {
-    & "$($sdk.FullName)\bin\monkeyc.bat" -d edge840 -f monkey.jungle -o "$PSScriptRoot\tile-hunter.prg" -y $key
+    if ($All) {
+        [xml]$m = Get-Content "manifest.xml"
+        $devices = $m.manifest.application.products.product | ForEach-Object { $_.id }
+        $outDir = "$PSScriptRoot\out"
+        New-Item -ItemType Directory -Force $outDir | Out-Null
+        foreach ($d in $devices) { Build-One $d "$outDir\tile-hunter-$d.prg" }
+        Write-Host "Fertig: $($devices.Count) Dateien in $outDir"
+    } else {
+        $out = if ($Device -eq "edge840") { "$PSScriptRoot\tile-hunter.prg" } else { "$PSScriptRoot\tile-hunter-$Device.prg" }
+        Build-One $Device $out
+        Write-Host "Fertig: $out  ->  nach <Edge>\Internal Storage\Garmin\Apps kopieren"
+    }
 } finally { Pop-Location }
-Write-Host "Fertig: $PSScriptRoot\tile-hunter.prg  ->  nach Edge 840\Internal Storage\Garmin\Apps kopieren"

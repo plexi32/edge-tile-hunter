@@ -3,10 +3,13 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
 import Toybox.Position;
+import Toybox.System;
 import Toybox.WatchUi;
 
 class SquadView extends WatchUi.DataField {
-    const TILE_PX = 30;               // Pixel pro Kachel (~200 m)
+    // Kachelgroesse: 30 px bei 246 px Bildschirmbreite (Edge 840), auf anderen Geraeten proportional
+    const TILE_PX_REF = 30;
+    const SCREEN_REF = 246;
     const MARGIN_M = 5.0d;            // Mindestabstand zur Kachelkante, bevor sie zaehlt
     const N = 131072.0d;              // 2^17 Kacheln pro Achse
     const HEAD_ALPHA = 0.25d;         // Glaettung Richtungspfeil (kleiner = traeger)
@@ -28,10 +31,13 @@ class SquadView extends WatchUi.DataField {
     var _running = false;
     var _timerState = null;
     var _distOpen = null;             // m bis zur naechsten unbesuchten Nachbarkachel
+    var _s = 30;                      // Pixel pro Kachel auf diesem Geraet
 
     function initialize() {
         DataField.initialize();
         _store = new TileStore();
+        var sw = System.getDeviceSettings().screenWidth;
+        _s = (sw * TILE_PX_REF + SCREEN_REF / 2) / SCREEN_REF;
     }
 
     function compute(info) {
@@ -162,13 +168,13 @@ class SquadView extends WatchUi.DataField {
         }
 
         // Kleines Feld: nur die Zahl (+ Entfernung)
-        if (h < 90 || w < 90) {
+        if (h < 3 * _s || w < 3 * _s) {
             dc.drawText(w / 2, h / 2, Graphics.FONT_LARGE, "+" + _rideNew.toString() + distText(),
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             return;
         }
 
-        var s = TILE_PX;
+        var s = _s;
         var cx = w / 2.0d;
         var cy = h / 2.0d;
         var x0 = (_posX - cx / s).toNumber() - 1;
@@ -208,11 +214,11 @@ class SquadView extends WatchUi.DataField {
     hidden function drawMarker(dc, x, y, outline) {
         if (_hx == null) {
             dc.setColor(COL_ME, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(x, y, 7);
+            dc.fillCircle(x, y, _s * 7 / 30);
             return;
         }
         var a = Math.atan2(_hx, _hy);
-        var r = 15.0d;
+        var r = _s / 2.0d;
         var tip = [x + Math.sin(a) * r, y - Math.cos(a) * r];
         var left = [x + Math.sin(a + 2.5d) * r * 0.7d, y - Math.cos(a + 2.5d) * r * 0.7d];
         var right = [x + Math.sin(a - 2.5d) * r * 0.7d, y - Math.cos(a - 2.5d) * r * 0.7d];
@@ -226,6 +232,6 @@ class SquadView extends WatchUi.DataField {
         dc.setColor(outline, Graphics.COLOR_TRANSPARENT);
         dc.fillPolygon(pts);
         dc.setColor(COL_ME, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(x, y, 3);
+        dc.fillCircle(x, y, _s / 10);
     }
 }

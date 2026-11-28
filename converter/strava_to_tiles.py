@@ -26,6 +26,7 @@ ZOOM = 17
 N = 1 << ZOOM
 CHUNK_SHIFT = 6          # 64x64 Kacheln pro Block (= Zoom-11-Kachel)
 CHUNK_KEY_MULT = 2048    # muss zu TileStore.mc passen
+MAX_RESOURCES = 240      # Grenze aelterer Geraete: 254 jsonData-Eintraege
 SUFFIXES = (".gpx", ".tcx", ".fit")
 
 
@@ -217,29 +218,36 @@ def write_garmin(tiles, yard, garmin_dir):
 
     res_dir = garmin_dir / "resources-tiles"
     res_dir.mkdir(parents=True, exist_ok=True)
-    for old in res_dir.glob("c_*.json"):
+    for old in list(res_dir.glob("c_*.json")) + list(res_dir.glob("g_*.json")):
         old.unlink()
 
-    # Speichersparendes Verzeichnis: sortierte Blockschluessel als JSON-Ressource (tileKeys)
-    # und parallel dazu ein Array der Ressourcen-IDs im Code. Das Geraet sucht binaer.
+    # Aeltere Geraete (Connect IQ 3.x) erlauben hoechstens 254 jsonData-Ressourcen.
+    # Deshalb werden je PER aufeinanderfolgende Bloecke (sortiert nach Schluessel, also
+    # raeumlich benachbart) in eine Ressource gepackt: [[Block], [Block], ...].
+    # tileKeys.json = {"p": PER, "k": [sortierte Blockschluessel]}; das Geraet sucht binaer
+    # in k und findet die Ressource ids()[i / p] mit dem Block an Position i % p.
+    items = sorted(chunks.items())
+    per = max(1, -(-len(items) // MAX_RESOURCES))
+    keys = [cx * CHUNK_KEY_MULT + cy for (cx, cy), _ in items]
     xml = ["<resources>", '    <jsonData id="tileKeys" filename="tileKeys.json"/>']
-    keys, ids = [], []
-    for (cx, cy), words in sorted(chunks.items()):
-        rid = f"c_{cx}_{cy}"
-        (res_dir / f"{rid}.json").write_text(
-            "[" + ",".join(str(to_int32(w)) for w in words) + "]", encoding="ascii")
+    ids = []
+    for g in range(0, len(items), per):
+        rid = f"g_{g // per}"
+        body = ",".join("[" + ",".join(str(to_int32(w)) for w in words) + "]"
+                        for _, words in items[g:g + per])
+        (res_dir / f"{rid}.json").write_text("[" + body + "]", encoding="ascii")
         xml.append(f'    <jsonData id="{rid}" filename="{rid}.json"/>')
-        keys.append(cx * CHUNK_KEY_MULT + cy)
         ids.append(f"Rez.JsonData.{rid}")
     xml.append("</resources>")
-    (res_dir / "tileKeys.json").write_text("[" + ",".join(map(str, keys)) + "]", encoding="ascii")
+    (res_dir / "tileKeys.json").write_text(
+        '{"p":' + str(per) + ',"k":[' + ",".join(map(str, keys)) + "]}", encoding="ascii")
 
     mc = [
         "// AUTOMATISCH ERZEUGT von converter/strava_to_tiles.py - nicht von Hand aendern.",
         "import Toybox.Lang;",
         "",
         "module TileIndex {",
-        "    // Ressourcen-IDs in derselben Reihenfolge wie tileKeys.json",
+        "    // Ressourcen-IDs; Ressource i enthaelt die Bloecke k[i*p .. i*p+p-1] aus tileKeys.json",
         "    function ids() as Array {",
         "        return [",
     ]
