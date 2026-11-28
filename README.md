@@ -52,11 +52,11 @@ Exports berechnet, nicht live.
 ## 2. Strava-Daten exportieren
 
 strava.com → *Einstellungen* → *Mein Konto* → *Konto herunterladen oder löschen* → **Archiv anfordern**.
-Nach einer Weile kommt eine E-Mail mit einer ZIP-Datei (`export_….zip`). Nicht entpacken nötig.
+Nach einer Weile kommt eine E-Mail mit einer ZIP-Datei (`export_….zip`). Entpacken nicht notwendig.
 
 ## 3. Kacheln erzeugen
 
-In diesem Schritt liest ein Skript deinen Strava-Export und ermittelt, welche Kacheln du
+In diesem Schritt liest das strava_to_tiles Skript deinen Strava-Export und ermittelt, welche Kacheln du
 schon befahren hast. Das Ergebnis wird später in die App eingebaut.
 
 1. Den Ordner `edge-tile-hunter` im Explorer öffnen.
