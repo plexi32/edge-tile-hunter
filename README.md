@@ -38,13 +38,23 @@ Exports berechnet, nicht live.
 
 ## 1. Werkzeuge (einmalig)
 
-1. **Java**: ein JDK, z. B. *Eclipse Temurin 17* (adoptium.net).
+1. **Java**: ein JDK, z. B. *Eclipse Temurin 17* von adoptium.net. `build.ps1` findet Temurin
+   automatisch; bei einem anderen JDK muss `java` im Suchpfad (PATH) liegen.
 2. **Connect IQ SDK Manager** von https://developer.garmin.com/connect-iq/sdk/ (Garmin-Konto nötig).
-   Dort das aktuelle SDK und unter *Devices* das **Edge 840** laden.
-3. **Entwicklerschlüssel** erzeugen, z. B. in VS Code mit der Erweiterung „Monkey C“:
-   `Strg+Shift+P` → **Monkey C: Generate a Developer Key**. `build.ps1` erwartet ihn unter
-   `%USERPROFILE%\.garmin-dev\developer_key.der`.
-4. **Python 3** und das Paket für FIT-Dateien:
+   Dort das aktuelle SDK laden und unter *Devices* **dein Edge-Modell**.
+3. **Entwicklerschlüssel** erzeugen. Er „unterschreibt“ die App; ohne ihn lässt sie sich nicht bauen.
+   Entweder in VS Code mit der Erweiterung „Monkey C“: `Strg+Shift+P` →
+   **Monkey C: Generate a Developer Key**, oder in PowerShell (OpenSSL ist bei Git für Windows dabei):
+   ```powershell
+   mkdir $env:USERPROFILE\.garmin-dev
+   cd $env:USERPROFILE\.garmin-dev
+   openssl genrsa -out developer_key.pem 4096
+   openssl pkcs8 -topk8 -inform PEM -outform DER -in developer_key.pem -out developer_key.der -nocrypt
+   ```
+   `build.ps1` erwartet den Schlüssel unter `%USERPROFILE%\.garmin-dev\developer_key.der`.
+   Diesen Schlüssel niemals weitergeben oder hochladen.
+4. **Python 3** von python.org. Enthält dein Strava-Export `.fit`-Dateien (meistens ja),
+   zusätzlich:
    ```powershell
    python -m pip install fitdecode
    ```
