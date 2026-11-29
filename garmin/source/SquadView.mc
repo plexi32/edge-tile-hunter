@@ -1,5 +1,4 @@
 import Toybox.Activity;
-import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
@@ -33,35 +32,24 @@ class SquadView extends WatchUi.DataField {
     var _timerState = null;
     var _distOpen = null;             // m bis zur naechsten unbesuchten Nachbarkachel
     var _s = 30;                      // Pixel pro Kachel auf diesem Geraet
-    var _fieldL = 1;                  // Auswahl Feld oben links/rechts (siehe settings.xml)
+    var _fieldL = 1;                  // Auswahl Feld oben links/rechts (Nummern siehe build.ps1)
     var _fieldR = 3;
     var _valL = null;                 // fertiger Anzeigetext
     var _valR = null;
+    var _pow = [null, null, null];   // letzte 3 Leistungswerte (compute ca. 1x pro Sekunde)
 
     function initialize() {
         DataField.initialize();
         _store = new TileStore();
         var sw = System.getDeviceSettings().screenWidth;
         _s = (sw * TILE_PX_REF + SCREEN_REF / 2) / SCREEN_REF;
-        loadSettings();
-    }
-
-    function loadSettings() {
-        _fieldL = readProp("leftField", 1);
-        _fieldR = readProp("rightField", 3);
-    }
-
-    hidden function readProp(id, def) {
-        var v = null;
-        try {
-            v = Application.Properties.getValue(id);
-        } catch (e) {
-            v = null;
-        }
-        return (v instanceof Number) ? v : def;
+        // Auswahl wird beim Bauen festgelegt (build.ps1 -Left/-Right -> source/FieldChoice.mc)
+        _fieldL = FieldChoice.LEFT;
+        _fieldR = FieldChoice.RIGHT;
     }
 
     function compute(info) {
+        _pow = [_pow[1], _pow[2], info.currentPower];
         _valL = fieldText(_fieldL, info);
         _valR = fieldText(_fieldR, info);
         _gpsAcc = info.currentLocationAccuracy;
@@ -183,6 +171,14 @@ class SquadView extends WatchUi.DataField {
         } else if (f == 9) {
             v = info.currentPower;
             return (v == null) ? "-- W" : v.toString() + " W";
+        } else if (f == 11) {
+            // 3-s-Durchschnitt; fehlende Werte werden ausgelassen
+            var sum = 0;
+            var n = 0;
+            for (var i = 0; i < 3; i++) {
+                if (_pow[i] != null) { sum += _pow[i]; n++; }
+            }
+            return (n == 0) ? "-- W" : ((sum + n / 2) / n).toString() + " W";
         } else if (f == 10) {
             v = info.currentCadence;
             return (v == null) ? "-- rpm" : v.toString() + " rpm";

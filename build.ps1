@@ -3,11 +3,26 @@
 #   powershell -ExecutionPolicy Bypass -File build.ps1                  # Edge 840 -> tile-hunter.prg
 #   powershell -ExecutionPolicy Bypass -File build.ps1 -Device edge1040 # anderes Geraet -> tile-hunter-edge1040.prg
 #   powershell -ExecutionPolicy Bypass -File build.ps1 -All             # alle Geraete aus manifest.xml -> out\
+#   ... -Left power3s -Right hr                                         # Werte oben links/rechts festlegen
 param(
     [string]$Device = "edge840",
-    [switch]$All
+    [switch]$All,
+    [string]$Left = "speed",
+    [string]$Right = "distance"
 )
 $ErrorActionPreference = "Stop"
+
+# Namen der Eckfelder -> Nummer (siehe fieldText() in garmin/source/SquadView.mc)
+$fields = [ordered]@{
+    off = 0; speed = 1; avgspeed = 2; distance = 3; time = 4; clock = 5
+    altitude = 6; ascent = 7; hr = 8; power = 9; cadence = 10; power3s = 11
+}
+foreach ($f in @($Left, $Right)) {
+    if (-not $fields.Contains($f.ToLower())) {
+        throw "Unbekannter Feldname '$f'. Moeglich: $($fields.Keys -join ', ')"
+    }
+}
+
 $sdk = Get-ChildItem "$env:APPDATA\Garmin\ConnectIQ\Sdks" -Directory | Sort-Object Name | Select-Object -Last 1
 if (-not $sdk) { throw "Kein Connect IQ SDK gefunden - SDK Manager ausfuehren." }
 $jdk = Get-ChildItem "C:\Program Files\Eclipse Adoptium" -Directory -Filter "jdk-*" -ErrorAction SilentlyContinue | Select-Object -Last 1
@@ -23,6 +38,13 @@ function Build-One([string]$dev, [string]$out) {
     & "$($sdk.FullName)\bin\monkeyc.bat" -d $dev -f monkey.jungle -o $out -y $key
     if ($LASTEXITCODE -ne 0) { throw "Build fuer $dev fehlgeschlagen" }
 }
+
+# Auswahl fest in die App einbauen (Datei ist per .gitignore ausgeschlossen)
+$l = $fields[$Left.ToLower()]
+$r = $fields[$Right.ToLower()]
+$fc = "module FieldChoice {`n    const LEFT = $l;`n    const RIGHT = $r;`n}`n"
+[IO.File]::WriteAllText("$PSScriptRoot\garmin\source\FieldChoice.mc", $fc)
+Write-Host "Felder oben: links $Left, rechts $Right"
 
 Push-Location "$PSScriptRoot\garmin"
 try {

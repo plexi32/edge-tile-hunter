@@ -25,11 +25,10 @@ solchen Dienst verbunden.
   noch nie befahrenen Nachbarkachel (auch diagonal), sonst `-- m`.
 - In einem kleinen Feld erscheint nur `+N  85 m`. Am besten das Feld als **einzelnes,
   bildschirmfüllendes Feld** auf eine eigene Datenseite legen.
-- Die Kopfzeile hat vier gerahmte Felder: links und rechts je ein frei wählbarer Wert: Aus, Geschwindigkeit,
-  Ø Geschwindigkeit, Distanz, Fahrzeit, Uhrzeit, Höhe, Anstieg, Puls, Leistung oder
-  Trittfrequenz (Standard: Geschwindigkeit links, Distanz rechts). Einstellbar in den
-  Einstellungen des Datenfelds auf dem Edge, im Simulator unter
-  *File → Edit Persistent Storage → Edit Application.Properties data*.
+- Die Kopfzeile hat vier gerahmte Felder: links und rechts je ein frei wählbarer Wert,
+  dazwischen `neu: N` und die Entfernung. Die Werte links und rechts legst du **beim Bauen**
+  fest (siehe Kapitel 4), denn bei selbst aufgespielten Apps bietet das Edge kein
+  Einstellungsmenü an. Zum Ändern neu bauen und die `.prg` erneut aufs Edge kopieren.
 - Neue Kacheln werden sofort auf dem Gerät gespeichert und bleiben auch nach einem Update der App erhalten.
 
 Die „voll umschlossene Fläche“ (dunkelorange) ist die größte zusammenhängende Gruppe von
@@ -146,6 +145,24 @@ Gerätenamen für `-Device`:
 | 1040 / 1050 / 1060 | `edge1040` / `edge1050` / `edge1060` |
 | Explore 2 / Explore 3 / Explore 3 Plus | `edgeexplore2` / `edgeexplore3` / `edgeexplore3plus` |
 | MTB | `edgemtb` |
+
+**Werte oben links und rechts festlegen** (Standard: Geschwindigkeit und Distanz):
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1 -Left power3s -Right hr
+```
+
+| Name | Wert |
+|---|---|
+| `speed` / `avgspeed` | Geschwindigkeit / Ø Geschwindigkeit |
+| `distance` | Distanz |
+| `time` / `clock` | Fahrzeit / Uhrzeit |
+| `altitude` / `ascent` | Höhe / Anstieg |
+| `hr` | Puls |
+| `power` / `power3s` | Leistung / Leistung 3-s-Durchschnitt |
+| `cadence` | Trittfrequenz |
+| `off` | Feld leer lassen |
+
+`-Left` und `-Right` lassen sich mit `-Device` und `-All` kombinieren.
 
 Für alle Geräte auf einmal (dauert einige Minuten, Dateien landen im Ordner `out`):
 ```powershell

@@ -216,6 +216,11 @@ def write_garmin(tiles, yard, garmin_dir):
         idx = (y & 63) * 64 + (x & 63)
         words[128 + (idx >> 5)] |= 1 << (idx & 31)
 
+    # Standardauswahl der Kopfzeilenfelder (Geschwindigkeit/Distanz); build.ps1 -Left/-Right ueberschreibt sie
+    fc = garmin_dir / "source" / "FieldChoice.mc"
+    if not fc.exists():
+        fc.write_text("module FieldChoice {\n    const LEFT = 1;\n    const RIGHT = 3;\n}\n", encoding="utf-8")
+
     res_dir = garmin_dir / "resources-tiles"
     res_dir.mkdir(parents=True, exist_ok=True)
     for old in list(res_dir.glob("c_*.json")) + list(res_dir.glob("g_*.json")):

@@ -1,6 +1,7 @@
 # Aus deinem Strava-Export erzeugt - enthaelt deine Fahrten, nie veroeffentlichen
 garmin/resources-tiles/
 garmin/source/TileIndex.mc
+garmin/source/FieldChoice.mc
 *.csv
 *.zip
 
