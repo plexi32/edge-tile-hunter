@@ -9,11 +9,15 @@ Aufruf:
 Liest GPX, TCX und FIT (auch .gz) und schreibt:
     ../garmin/resources-tiles/tiles.xml + c_<cx>_<cy>.json   (Bitmaps je 64x64-Kachelblock)
     ../garmin/source/TileIndex.mc                           (Zuordnung Block -> Ressource)
+
+Bereits verarbeitete Aktivitaeten merkt sich das Skript in ../strava-cache.json.gz.
+Beim naechsten Export werden nur noch neue Aktivitaeten gelesen (--full liest alles neu).
 """
 import argparse
 import csv
 import gzip
 import io
+import json
 import math
 import os
 import sys
@@ -133,6 +137,50 @@ def is_track(name):
     return n.endswith(SUFFIXES)
 
 
+def in_bbox(tile, bbox):
+    """Liegt die Kachel (Mittelpunkt) in bbox = (minLat, minLon, maxLat, maxLon)?"""
+    x, y = tile[0] + 0.5, tile[1] + 0.5
+    lon = x / N * 360 - 180
+    lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / N))))
+    return bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3]
+
+
+# ---------------------------------------------------------------- Cache
+CACHE_VERSION = 1
+
+
+def load_cache(path, settings):
+    """Liefert (erledigte Aktivitaeten, Kacheln) oder leere Mengen, wenn der Cache fehlt
+    oder mit anderen Einstellungen erstellt wurde."""
+    if not path.exists():
+        return set(), set()
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            c = json.load(f)
+    except (OSError, ValueError) as e:
+        print(f"Cache {path} unlesbar ({e}), lese alles neu.")
+        return set(), set()
+    if c.get("version") != CACHE_VERSION or c.get("settings") != settings:
+        print(f"Cache {path} wurde mit anderen Einstellungen erstellt, lese alles neu.")
+        return set(), set()
+    t = c["tiles"]
+    return set(c["done"]), set(zip(t[0::2], t[1::2]))
+
+
+def save_cache(path, settings, done, tiles):
+    flat = [v for xy in sorted(tiles) for v in xy]
+    tmp = path.with_name(path.name + ".tmp")
+    with gzip.open(tmp, "wt", encoding="utf-8") as f:
+        json.dump({"version": CACHE_VERSION, "settings": settings,
+                   "done": sorted(done), "tiles": flat}, f, separators=(",", ":"))
+    os.replace(tmp, path)
+
+
+def activity_key(name, size):
+    """Strava benennt Dateien nach der Aktivitaets-ID; die Groesse trennt gleichnamige Einzeldateien."""
+    return f"{os.path.basename(name).lower()}:{size}"
+
+
 # ---------------------------------------------------------------- Eingaben
 def read_excluded(csv_bytes, exclude_types):
     """Dateinamen von Aktivitaeten mit ausgeschlossenem Typ (aus activities.csv)."""
@@ -160,7 +208,7 @@ def iter_inputs(paths, exclude_types):
                     excl = read_excluded(z.read(csvs[0]), exclude_types)
                 for n in names:
                     if is_track(n) and os.path.basename(n).lower() not in excl:
-                        yield n, (lambda n=n, z=z: z.read(n))
+                        yield n, activity_key(n, z.getinfo(n).file_size), (lambda n=n, z=z: z.read(n))
         elif p.is_dir():
             excl = set()
             csvf = next(p.rglob("activities.csv"), None)
@@ -168,9 +216,9 @@ def iter_inputs(paths, exclude_types):
                 excl = read_excluded(csvf.read_bytes(), exclude_types)
             for f in sorted(p.rglob("*")):
                 if f.is_file() and is_track(f.name) and f.name.lower() not in excl:
-                    yield str(f), f.read_bytes
+                    yield str(f), activity_key(f.name, f.stat().st_size), f.read_bytes
         elif p.is_file() and is_track(p.name):
-            yield str(p), p.read_bytes
+            yield str(p), activity_key(p.name, p.stat().st_size), p.read_bytes
         else:
             print(f"Uebersprungen (unbekannt): {p}", file=sys.stderr)
 
@@ -276,42 +324,57 @@ def main():
     ap.add_argument("--exclude-types", default="",
                     help="Aktivitaetstypen aus activities.csv ignorieren, z.B. 'Virtual Ride,Ski'")
     ap.add_argument("--tiles-csv", help="Zusaetzlich alle Kacheln als CSV (x,y) speichern")
+    ap.add_argument("--cache", default=str(here.parent / "strava-cache.json.gz"),
+                    help="Merkt sich verarbeitete Aktivitaeten, damit spaeter nur neue gelesen werden")
+    ap.add_argument("--full", action="store_true", help="Cache ignorieren und alle Aktivitaeten neu lesen")
     args = ap.parse_args()
 
     bbox = tuple(float(v) for v in args.bbox.split(",")) if args.bbox else None
     excl = {t.strip().lower() for t in args.exclude_types.split(",") if t.strip()}
 
     tiles = set()
-    files = errors = 0
     # Fruehere Ergebnisse (--tiles-csv) koennen direkt wieder eingelesen werden
     csv_inputs = [p for p in args.inputs if p.lower().endswith(".csv")]
     for p in csv_inputs:
+        n_before = len(tiles)
         with open(p, newline="") as f:
             for row in csv.DictReader(f):
-                x, y = int(row["x"]), int(row["y"])
-                if bbox:
-                    n = N
-                    lon = x / n * 360 - 180
-                    lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
-                    if not (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3]):
-                        continue
-                tiles.add((x, y))
-        print(f"{p}: {len(tiles)} Kacheln uebernommen.")
-    args.inputs = [p for p in args.inputs if p not in csv_inputs]
-    for name, read in iter_inputs(args.inputs, excl):
-        try:
-            pts = parse_file(name, read())
-        except Exception as e:  # kaputte Einzeldatei soll nicht alles abbrechen
-            errors += 1
-            print(f"  Fehler in {name}: {e}", file=sys.stderr)
-            continue
-        if pts:
-            add_track(pts, tiles, args.max_gap_m, bbox)
-        files += 1
-        if files % 100 == 0:
-            print(f"  {files} Aktivitaeten gelesen, {len(tiles)} Kacheln ...")
+                tiles.add((int(row["x"]), int(row["y"])))
+        print(f"{p}: {len(tiles) - n_before} Kacheln uebernommen.")
+    track_inputs = [p for p in args.inputs if p not in csv_inputs]
 
-    print(f"{files} Aktivitaeten gelesen ({errors} Fehler), {len(tiles)} Kacheln besucht.")
+    if track_inputs:
+        # Die bbox wird erst am Ende angewendet, damit der Cache fuer jede bbox passt.
+        cache = Path(args.cache)
+        settings = {"max_gap_m": args.max_gap_m, "exclude_types": sorted(excl)}
+        done, track_tiles = (set(), set()) if args.full else load_cache(cache, settings)
+        if done:
+            print(f"Cache: {len(done)} Aktivitaeten mit {len(track_tiles)} Kacheln schon bekannt.")
+        files = errors = skipped = 0
+        for name, key, read in iter_inputs(track_inputs, excl):
+            if key in done:
+                skipped += 1
+                continue
+            try:
+                pts = parse_file(name, read())
+            except Exception as e:  # kaputte Einzeldatei soll nicht alles abbrechen
+                errors += 1
+                print(f"  Fehler in {name}: {e}", file=sys.stderr)
+                continue
+            if pts:
+                add_track(pts, track_tiles, args.max_gap_m, None)
+            done.add(key)
+            files += 1
+            if files % 100 == 0:
+                print(f"  {files} neue Aktivitaeten gelesen, {len(track_tiles)} Kacheln ...")
+        print(f"{files} neue Aktivitaeten gelesen ({errors} Fehler, {skipped} schon bekannt), "
+              f"{len(track_tiles)} Kacheln aus Aktivitaeten.")
+        save_cache(cache, settings, done, track_tiles)
+        tiles |= track_tiles
+
+    if bbox:
+        tiles = {t for t in tiles if in_bbox(t, bbox)}
+    print(f"{len(tiles)} Kacheln besucht.")
     if args.tiles_csv:
         with open(args.tiles_csv, "w", newline="") as f:
             w = csv.writer(f)

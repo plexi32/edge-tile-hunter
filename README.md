@@ -79,6 +79,13 @@ schon befahren hast. Das Ergebnis wird später in die App eingebaut.
 4. Warten. Beim ersten Mal kann das je nach Anzahl der Fahrten einige Minuten dauern.
    Am Ende steht, wie viele Kacheln gefunden wurden.
 
+Das Skript merkt sich in der Datei `strava-cache.json.gz`, welche Aktivitäten es schon
+gelesen hat. Bei einem späteren, neuen Export liest es deshalb nur noch die neuen Fahrten
+und ist auch bei mehreren tausend Aktivitäten in kurzer Zeit fertig. Der Befehl bleibt
+derselbe. Änderst du `--max-gap-m` oder `--exclude-types`, wird automatisch alles neu
+gelesen; mit `--full` erzwingst du das selbst (z. B. wenn du Fahrten bei Strava gelöscht
+hast und deren Kacheln verschwinden sollen).
+
 Dabei entsteht auch die Datei `kacheln.csv`, eine Liste aller deiner Kacheln. Wenn du
 später nur die App neu bauen willst, geht es damit in Sekunden statt Minuten:
 ```powershell
@@ -93,13 +100,14 @@ Diese Zusätze hängst du einfach hinten an den Befehl an:
 |---|---|
 | `--exclude-types "Virtual Ride,Virtual Run"` | Zwift- und andere virtuelle Fahrten weglassen |
 | `--bbox 47.2,5.8,55.1,15.1` | Nur Fahrten in einem Gebiet übernehmen (südlichster Breitengrad, westlichster Längengrad, nördlichster, östlichster). Das Beispiel ist ungefähr Deutschland. Spart Speicher auf dem Edge, wenn du sehr viele Kacheln hast. |
+| `--full` | Gespeicherten Stand (`strava-cache.json.gz`) ignorieren und alle Aktivitäten neu lesen |
 | `--max-gap-m 1000` | Wenn das GPS kurz aussetzt, wird die Lücke bis zu dieser Länge (in Metern) mit einer geraden Linie überbrückt. Standard: 1000 |
 
 ### Wichtig: deine Daten bleiben privat
 
 Das Skript legt die Ordner/Dateien `garmin/resources-tiles/` und `garmin/source/TileIndex.mc`
 an. Darin stehen deine Fahrten. Sie werden **nicht** zu GitHub hochgeladen (sie stehen in
-`.gitignore`), genauso wenig wie `kacheln.csv` und die fertigen `.prg`-Dateien.
+`.gitignore`), genauso wenig wie `kacheln.csv`, `strava-cache.json.gz` und die fertigen `.prg`-Dateien.
 
 ## Unterstützte Geräte
 
