@@ -76,6 +76,10 @@ schon befahren hast. Das Ergebnis wird später in die App eingebaut.
    ```powershell
    python converter\strava_to_tiles.py "C:\Users\DEINNAME\Downloads\export_12345.zip" --tiles-csv kacheln.csv
    ```
+   **Einfacher:** `kacheln-erzeugen.bat` doppelklicken. Sie nimmt die neueste
+   `export_….zip` aus deinem Ordner *Downloads*. Liegt die ZIP woanders, ziehst du sie
+   im Explorer einfach auf `kacheln-erzeugen.bat`. Zusätze wie `--full` oder `--bbox`
+   kannst du in PowerShell anhängen, z. B. `.\kacheln-erzeugen.bat --full`.
 4. Warten. Beim ersten Mal kann das je nach Anzahl der Fahrten einige Minuten dauern.
    Am Ende steht, wie viele Kacheln gefunden wurden.
 
