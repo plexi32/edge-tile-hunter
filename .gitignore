@@ -4,6 +4,8 @@ garmin/source/TileIndex.mc
 garmin/source/FieldChoice.mc
 *.csv
 *.zip
+strava-cache.json.gz
+strava-cache.json.gz.tmp
 
 # Build-Ergebnisse (enthalten ebenfalls deine Kacheln)
 *.prg
