@@ -4,11 +4,13 @@
 #   powershell -ExecutionPolicy Bypass -File build.ps1 -Device edge1040 # anderes Geraet -> tile-hunter-edge1040.prg
 #   powershell -ExecutionPolicy Bypass -File build.ps1 -All             # alle Geraete aus manifest.xml -> out\
 #   ... -Left power3s -Right hr                                         # Werte oben links/rechts festlegen
+#   ... -Margin 10                                                      # Kachel zaehlt erst 10 m innerhalb (Standard 5)
 param(
     [string]$Device = "edge840",
     [switch]$All,
     [string]$Left = "speed",
-    [string]$Right = "distance"
+    [string]$Right = "distance",
+    [double]$Margin = 5
 )
 $ErrorActionPreference = "Stop"
 
@@ -21,6 +23,10 @@ foreach ($f in @($Left, $Right)) {
     if (-not $fields.Contains($f.ToLower())) {
         throw "Unbekannter Feldname '$f'. Moeglich: $($fields.Keys -join ', ')"
     }
+}
+
+if ($Margin -lt 0 -or $Margin -gt 50) {
+    throw "Ungueltiger Wert fuer -Margin: $Margin. Erlaubt sind 0 bis 50 (Meter)."
 }
 
 $sdk = Get-ChildItem "$env:APPDATA\Garmin\ConnectIQ\Sdks" -Directory | Sort-Object Name | Select-Object -Last 1
@@ -42,9 +48,11 @@ function Build-One([string]$dev, [string]$out) {
 # Auswahl fest in die App einbauen (Datei ist per .gitignore ausgeschlossen)
 $l = $fields[$Left.ToLower()]
 $r = $fields[$Right.ToLower()]
-$fc = "module FieldChoice {`n    const LEFT = $l;`n    const RIGHT = $r;`n}`n"
+$m = $Margin.ToString("0.0###", [Globalization.CultureInfo]::InvariantCulture)
+$fc = "module FieldChoice {`n    const LEFT = $l;`n    const RIGHT = $r;`n    const MARGIN_M = ${m}d;`n}`n"
 [IO.File]::WriteAllText("$PSScriptRoot\garmin\source\FieldChoice.mc", $fc)
 Write-Host "Felder oben: links $Left, rechts $Right"
+Write-Host "Kachel zaehlt ab $m m innerhalb"
 
 Push-Location "$PSScriptRoot\garmin"
 try {

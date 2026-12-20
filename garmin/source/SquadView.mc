@@ -10,7 +10,6 @@ class SquadView extends WatchUi.DataField {
     // Kachelgroesse: 30 px bei 246 px Bildschirmbreite (Edge 840), auf anderen Geraeten proportional
     const TILE_PX_REF = 30;
     const SCREEN_REF = 246;
-    const MARGIN_M = 5.0d;            // Mindestabstand zur Kachelkante, bevor sie zaehlt
     const N = 131072.0d;              // 2^17 Kacheln pro Achse
     const HEAD_ALPHA = 0.25d;         // Glaettung Richtungspfeil (kleiner = traeger)
     const HEAD_MIN_SPEED = 1.5d;      // m/s; darunter Richtung nicht nachfuehren
@@ -76,7 +75,8 @@ class SquadView extends WatchUi.DataField {
             _lastChunk = ck;
         }
 
-        // Erst zaehlen, wenn die Position mindestens MARGIN_M innerhalb der Kachel liegt.
+        // Erst zaehlen, wenn die Position mindestens MARGIN_M innerhalb der Kachel liegt
+        // (wird beim Bauen festgelegt: build.ps1 -Margin -> source/FieldChoice.mc).
         // Kachelkante in Metern = Erdumfang * cos(Breite) / 2^17 (in beiden Achsen gleich).
         var tileM = 40075016.686d * Math.cos(latR) / N;
         var fx = _posX - tx;
@@ -85,7 +85,7 @@ class SquadView extends WatchUi.DataField {
         if (1.0d - fx < edge) { edge = 1.0d - fx; }
         if (fy < edge) { edge = fy; }
         if (1.0d - fy < edge) { edge = 1.0d - fy; }
-        var inside = edge * tileM >= MARGIN_M;
+        var inside = edge * tileM >= FieldChoice.MARGIN_M;
 
         _timerState = info.timerState;
         if (inside && (_running || _timerState == Activity.TIMER_STATE_ON)) {

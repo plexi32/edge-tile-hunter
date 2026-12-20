@@ -20,7 +20,8 @@ solchen Dienst verbunden.
 | leer | noch offen |
 | Pfeil | Position + Fahrtrichtung (geglättet) |
 
-- Eine Kachel zählt erst, wenn die Position mindestens **5 m innerhalb** liegt.
+- Eine Kachel zählt erst, wenn die Position mindestens **5 m innerhalb** liegt. Den Abstand
+  kannst du beim Bauen ändern (siehe Kapitel 4, `-Margin`).
 - Oben steht `neu: N` (neue Kacheln dieser Fahrt) und die Entfernung in Metern zur nächsten
   noch nie befahrenen Nachbarkachel (auch diagonal), sonst `-- m`.
 - In einem kleinen Feld erscheint nur `+N  85 m`. Am besten das Feld als **einzelnes,
@@ -174,7 +175,15 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Left power3s -Right hr
 | `cadence` | Trittfrequenz |
 | `off` | Feld leer lassen |
 
-`-Left` und `-Right` lassen sich mit `-Device` und `-All` kombinieren.
+**Toleranz an der Kachelkante festlegen** (Standard: 5 m): Eine Kachel zählt erst, wenn deine
+Position mindestens so viele Meter innerhalb liegt. Ein größerer Wert verhindert, dass ungenaues
+GPS am Rand eine Nachbarkachel „mitnimmt“; ein kleinerer zählt auch knapp gestreifte Kacheln.
+Erlaubt sind 0 bis 50 Meter, auch mit Komma-Stelle als Punkt (z. B. `2.5`):
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1 -Margin 10
+```
+
+`-Left`, `-Right` und `-Margin` lassen sich mit `-Device` und `-All` kombinieren.
 
 Für alle Geräte auf einmal (dauert einige Minuten, Dateien landen im Ordner `out`):
 ```powershell
